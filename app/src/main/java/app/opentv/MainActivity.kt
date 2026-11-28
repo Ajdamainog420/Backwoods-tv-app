@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import app.opentv.core.AppSettings
@@ -125,7 +126,10 @@ class MainActivity : ComponentActivity() {
                             Modifier.fillMaxSize()
                         },
                     ) {
-                        OpenTvApp(isTelevision = isTelevision)
+                        OpenTvApp(
+    isTelevision = isTelevision,
+    lifecycle = this@MainActivity.lifecycle
+)
                     }
                 }
             }
@@ -247,12 +251,28 @@ object Routes {
 }
 
 @Composable
-private fun OpenTvApp(isTelevision: Boolean) {
+private fun OpenTvApp(
+    isTelevision: Boolean,
+    lifecycle: androidx.lifecycle.Lifecycle
+) {
     val navController = rememberNavController()
     val sourcesViewModel: SourcesViewModel = viewModel()
     val vodViewModel: VodViewModel = viewModel()
     val profilesViewModel: ProfilesViewModel = viewModel()
     val sourcesUi by sourcesViewModel.ui.collectAsState()
+    val panelState =
+    app.opentv.ui.onboarding.rememberBackwoodsPanelState(
+        lifecycle = lifecycle,
+        enabled = sourcesUi.loaded &&
+            sourcesUi.sources.isNotEmpty()
+    )
+
+var dismissedAnnouncement by remember {
+    mutableStateOf<String?>(null)
+}
+
+val currentEntry by
+    navController.currentBackStackEntryAsState()
     val profiles by profilesViewModel.profiles.collectAsState()
     val activeProfileId by profilesViewModel.activeProfileId.collectAsState()
     val activeProfileName = profiles.firstOrNull { it.id == activeProfileId }?.name ?: "Me"
@@ -597,8 +617,36 @@ private fun OpenTvApp(isTelevision: Boolean) {
                     onBack = { navController.popBackStack() },
                 )
             }
-        }
 
+    val announcement =
+    panelState.config?.announcement.orEmpty()
+
+if (
+    currentEntry?.destination?.route == Routes.HOME &&
+    announcement.isNotBlank() &&
+    announcement != dismissedAnnouncement
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {
+            dismissedAnnouncement = announcement
+        },
+        title = {
+            Text("Backwoods TV Announcement")
+        },
+        text = {
+            Text(announcement)
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    dismissedAnnouncement = announcement
+                }
+            ) {
+                Text("OK")
+            }
+        }
+    )
+}
         // Sits above the whole nav graph so a found update can prompt from any screen.
         UpdateGate()
 
