@@ -283,6 +283,42 @@ private fun OpenTvApp(
 
     // First run goes straight to setup — an empty channel list with no explanation is the
     // worst possible first impression.
+    
+    if (
+        sourcesUi.sources.isNotEmpty() &&
+        panelState.config?.maintenance == true
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.foundation.layout.Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "BACKWOODS TV",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = Color(0xFFC62828)
+                )
+
+                Text(
+                    text = "Maintenance in Progress",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+
+                Text(
+                    text = "Service will resume automatically when maintenance is complete."
+                )
+
+                Text(
+                    text = panelState.config?.announcement.orEmpty()
+                )
+            }
+        }
+        return
+    }
+
+
     val start = if (sourcesUi.sources.isEmpty()) Routes.ADD_SOURCE else Routes.HOME
 
     // Boot to last channel: if enabled and we have one, jump straight into the player on launch.
