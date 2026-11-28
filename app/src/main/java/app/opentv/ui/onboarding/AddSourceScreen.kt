@@ -6,6 +6,8 @@
 package app.opentv.ui.onboarding
 
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,7 +79,7 @@ fun AddSourceScreen(
     val isTelevision = remember(context) { isRunningOnTelevision(context) }
     // Editing an existing provider always uses the direct form (the fields are pre-filled, and there
     // is nothing to pair); only a fresh add on a TV offers the phone-pairing QR first.
-    var usePhone by remember { mutableStateOf(isTelevision && editingSourceId == null) }
+    var usePhone by remember { mutableStateOf(false) }
 
     if (usePhone) {
         PhonePairingScreen(
@@ -138,6 +140,15 @@ fun AddSourceScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 640.dp)) {
+    Image(
+        painter = painterResource(R.drawable.backwoods_logo),
+        contentDescription = "Backwoods TV",
+        modifier = Modifier
+            .align(Alignment.CenterHorizontally)
+            .height(180.dp)
+            .fillMaxWidth()
+    )
+    Spacer(Modifier.height(16.dp))
             Text(
                 stringResource(
                     if (existing != null) R.string.settings_edit_provider_title
