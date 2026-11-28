@@ -71,6 +71,69 @@ class XtreamApi(
         )
     }
 
+    private val migrationHttp = OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    suspend fun verifyMigrationTarget(source: Source): Unit =
+        withContext(Dispatchers.IO) {
+
+            val base = source.url.toHttpUrlOrNull()
+                ?: error("Invalid server address")
+
+            require(base.isHttps && base.port == 443) {
+                "Automatic migration requires HTTPS"
+            }
+
+            require(!source.username.isNullOrBlank())
+            require(!source.password.isNullOrBlank())
+
+            val url = base.newBuilder()
+                .encodedPath("/player_api.php")
+                .addQueryParameter(
+                    "username",
+                    source.username.orEmpty()
+                )
+                .addQueryParameter(
+                    "password",
+                    source.password.orEmpty()
+                )
+                .build()
+
+            migrationHttp.newCall(request(source, url))
+                .execute().use { response ->
+
+                    require(response.isSuccessful) {
+                        "New server connection failed"
+                    }
+
+                    val body = response.body?.string()
+                        ?: error("Empty server response")
+
+                    val info = json.parseToJsonElement(body)
+                        .jsonObjectOrNull
+                        ?.get("user_info")
+                        .jsonObjectOrNull
+                        ?: error("Invalid account response")
+
+                    require(info["auth"].asIntOrNull == 1) {
+                        "New server rejected the account"
+                    }
+
+                    require(
+                        info["status"].asStringOrNull
+                            .equals("Active", ignoreCase = true)
+                    ) {
+                        "Account is not active"
+                    }
+                }
+        }
+
+
     suspend fun liveCategories(source: Source): List<Category> =
         categories(source, "get_live_categories", StreamKind.LIVE)
 
