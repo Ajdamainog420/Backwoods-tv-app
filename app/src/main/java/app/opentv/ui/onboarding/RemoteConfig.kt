@@ -20,6 +20,10 @@ object RemoteConfigManager {
     private const val CONFIG_URL =
         "https://backwoods-tv-panel-1.onrender.com/api/config"
 
+    private val approvedHosts = setOf(
+        "hungrylion.cyou"
+    )
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -28,11 +32,41 @@ object RemoteConfigManager {
         .followSslRedirects(false)
         .build()
 
+    fun validateServerUrl(server: String): String {
+
+        val url = server.trim().toHttpUrlOrNull()
+            ?: error("Invalid server address")
+
+        require(url.host in approvedHosts) {
+            "Unapproved server hostname"
+        }
+
+        require(url.username.isEmpty())
+        require(url.password.isEmpty())
+        require(url.query == null)
+        require(url.fragment == null)
+        require(url.encodedPath == "/")
+
+        require(
+            (url.isHttps && url.port == 443) ||
+            (
+                url.scheme == "http" &&
+                url.host == "hungrylion.cyou" &&
+                url.port == 826
+            )
+        ) {
+            "Unapproved server connection"
+        }
+
+        return url.toString().trimEnd('/')
+    }
+
     suspend fun fetch(): RemoteConfig =
         withContext(Dispatchers.IO) {
 
             val request = Request.Builder()
                 .url(CONFIG_URL)
+                .header("Cache-Control", "no-cache")
                 .get()
                 .build()
 
@@ -47,27 +81,10 @@ object RemoteConfigManager {
 
                 val json = JSONObject(body)
 
-                val server = json.getString("server_url")
-                val url = server.toHttpUrlOrNull()
-                    ?: error("Invalid server address")
-
-                require(url.username.isEmpty())
-                require(url.password.isEmpty())
-                require(url.query == null)
-                require(url.fragment == null)
-
-                require(
-                    url.isHttps ||
-                    (
-                        url.host == "hungrylion.cyou" &&
-                        url.port == 826
-                    )
-                ) {
-                    "Unapproved server address"
-                }
-
                 RemoteConfig(
-                    serverUrl = server.trimEnd('/'),
+                    serverUrl = validateServerUrl(
+                        json.getString("server_url")
+                    ),
                     announcement = json.getString("announcement"),
                     maintenance = json.getBoolean("maintenance")
                 )
