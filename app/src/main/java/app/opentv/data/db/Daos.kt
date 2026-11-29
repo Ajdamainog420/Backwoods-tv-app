@@ -363,6 +363,19 @@ interface EpgFeedDao {
 
     @Update
     suspend fun update(feed: EpgFeed)
+    
+    @Query("""
+        UPDATE epg_feeds
+        SET url = :newUrl,
+            lastSyncMillis = 0
+        WHERE providerSourceId = :sourceId
+        AND url = :oldUrl
+    """)
+    suspend fun migrateProviderEpgUrl(
+        sourceId: Long,
+        oldUrl: String,
+        newUrl: String
+    ): Int
 
     @Query("UPDATE epg_feeds SET enabled = :enabled WHERE id = :id")
     suspend fun setEnabled(id: Long, enabled: Boolean)
