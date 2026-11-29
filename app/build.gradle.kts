@@ -14,8 +14,8 @@ android {
         applicationId = "com.backwoods.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.0.1"
+        versionCode = 27
+        versionName = "1.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
