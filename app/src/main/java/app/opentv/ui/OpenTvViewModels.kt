@@ -467,7 +467,11 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
                     buildRows(visible, byEpgChannel, now, reportProgress = firstBuild)
     .flatMap { row ->
         if (row.variants.size > 1) {
-            row.variants.map { variant ->
+            row.variants.sortedBy {
+    if (it.qualityLabel.equals("SD", true) ||
+        it.qualityLabel.equals("480p", true) ||
+        it.qualityLabel.equals("576p", true)) 1 else 0
+}.map { variant ->
                 row.copy(
                     primary = variant,
                     separateQuality = true
