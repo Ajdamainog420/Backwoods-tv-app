@@ -304,7 +304,7 @@ private fun ChannelListRow(
                 if (row.separateQuality || row.primary.qualityLabel.isNotBlank()) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        stringResource(R.string.guide_qualities_count, row.variants.size),
+                        row.primary.qualityLabel.ifBlank { "Standard" },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -465,7 +465,7 @@ private fun GuideRow(
                     )
                     StrengthMark(strength)
                 }
-                if (row.variants.size > 1) {
+                if (row.separateQuality || row.primary.qualityLabel.isNotBlank()) {
                     Text(
                         row.primary.qualityLabel.ifBlank { "Standard" },
                         style = MaterialTheme.typography.bodyMedium,
