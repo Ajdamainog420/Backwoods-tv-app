@@ -207,6 +207,59 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
     }
+    
+    suspend fun checkTestServerMigration() {
+
+        val context = getApplication<Application>()
+
+        if (!app.opentv.ui.onboarding.TestServerMigration
+                .isTestBuild(context)) return
+
+        if (!_ui.value.loaded || _ui.value.syncing) return
+
+        val source = _ui.value.sources.singleOrNull()
+            ?: return
+
+        val username = source.username ?: return
+
+        if (!app.opentv.ui.onboarding.TestServerMigration
+                .isTestAccount(username)) return
+
+        try {
+
+            val config =
+                app.opentv.ui.onboarding.RemoteConfigManager
+                    .fetchTest()
+
+            if (config.maintenance) return
+            if (source.url == config.serverUrl) return
+            if (_ui.value.syncing) return
+
+            val updated =
+                app.opentv.ui.onboarding.TestServerMigration
+                    .migrate(
+                        context = context,
+                        database = graph.database,
+                        sourceId = source.id,
+                        targetUrl = config.serverUrl,
+                        testUsername = username
+                    )
+
+            _ui.value = _ui.value.copy(
+                syncMessage =
+                    "Server switched. $updated channels updated."
+            )
+
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+
+            _ui.value = _ui.value.copy(
+                syncMessage = "Server migration failed."
+            )
+        }
+    }
+
 
     fun blankDraft() = Source(name = "", kind = SourceKind.XTREAM, url = "")
 }
