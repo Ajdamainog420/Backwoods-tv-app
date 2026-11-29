@@ -1,6 +1,7 @@
 
 package app.opentv.ui.onboarding
-
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import app.opentv.data.db.OpenTvDatabase
 import app.opentv.data.model.SourceKind
 import app.opentv.data.remote.XtreamApi
@@ -12,6 +13,14 @@ import java.util.concurrent.TimeUnit
 object TestServerMigration {
 
     private val mutex = Mutex()
+    
+    fun isTestBuild(context: Context): Boolean =
+        context.packageName == "com.backwoods.tv.migrationtest" &&
+            (context.applicationInfo.flags and
+                ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    fun isTestAccount(username: String?): Boolean =
+        username?.startsWith("bw_migration_test_") == true
 
     private val approvedServers = setOf(
         "http://hungrylion.cyou:826",
@@ -29,14 +38,16 @@ object TestServerMigration {
     )
 
     suspend fun migrate(
-        database: OpenTvDatabase,
+    context: Context,
+    database: OpenTvDatabase,
         sourceId: Long,
         targetUrl: String,
         testUsername: String
     ): Int = mutex.withLock {
 
         require(targetUrl in approvedServers)
-        require(testUsername.isNotBlank())
+        require(isTestBuild(context))
+        require(isTestAccount(testUsername))
 
         val current = database.sources().byId(sourceId)
             ?: error("Saved account not found")
