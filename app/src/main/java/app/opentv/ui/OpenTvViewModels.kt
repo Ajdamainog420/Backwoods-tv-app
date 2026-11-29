@@ -223,7 +223,7 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         val username = source.username ?: return
 
         if (!app.opentv.ui.onboarding.TestServerMigration
-                .isTestAccount(username)) return
+                .isTestAccount(context, username)) return
 
         try {
 
