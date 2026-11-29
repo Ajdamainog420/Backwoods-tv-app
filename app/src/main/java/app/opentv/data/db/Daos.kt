@@ -204,6 +204,19 @@ interface ChannelDao {
     /** Rewrites one channel's resolved playback URL — used when a source's live stream format changes. */
     @Query("UPDATE channels SET streamUrl = :url WHERE id = :id")
     suspend fun updateStreamUrl(id: Long, url: String)
+    
+    @Query("""
+        UPDATE channels
+        SET streamUrl = :newPrefix ||
+            substr(streamUrl, length(:oldPrefix) + 1)
+        WHERE sourceId = :sourceId
+        AND substr(streamUrl, 1, length(:oldPrefix)) = :oldPrefix
+    """)
+    suspend fun migrateChannelUrls(
+        sourceId: Long,
+        oldPrefix: String,
+        newPrefix: String
+    ): Int
 
     // --- Sync: identify favourites/hidden by stream URL (stable across devices) ---
     @Query("SELECT streamUrl FROM channels WHERE favourite = 1")
