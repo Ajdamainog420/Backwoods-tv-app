@@ -19,8 +19,30 @@ object TestServerMigration {
             (context.applicationInfo.flags and
                 ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
-    fun isTestAccount(username: String?): Boolean =
-        username?.startsWith("bw_migration_test_") == true
+    
+    fun authorizeTestAccount(
+        context: Context,
+        username: String
+    ) {
+        require(isTestBuild(context))
+        require(username.isNotBlank())
+
+        context.getSharedPreferences(
+            "migration_test", Context.MODE_PRIVATE
+        ).edit()
+            .putString("test_username", username)
+            .apply()
+    }
+
+    fun isTestAccount(
+        context: Context,
+        username: String?
+    ): Boolean =
+        isTestBuild(context) &&
+        !username.isNullOrBlank() &&
+        username == context.getSharedPreferences(
+            "migration_test", Context.MODE_PRIVATE
+        ).getString("test_username", null)
 
     private val approvedServers = setOf(
         "http://hungrylion.cyou:826",
@@ -47,7 +69,7 @@ object TestServerMigration {
 
         require(targetUrl in approvedServers)
         require(isTestBuild(context))
-        require(isTestAccount(testUsername))
+        require(isTestAccount(context, testUsername))
 
         val current = database.sources().byId(sourceId)
             ?: error("Saved account not found")
