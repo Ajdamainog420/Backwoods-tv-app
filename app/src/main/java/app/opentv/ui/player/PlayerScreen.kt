@@ -799,11 +799,39 @@ fun PlayerScreen(
                     BarChip(Icons.Filled.Audiotrack, stringResource(R.string.player_audio), panel == Panel.AUDIO) {
                         panel = if (panel == Panel.AUDIO) Panel.NONE else Panel.AUDIO; interaction++
                     }
+                    
+                    val sdChannel = variants.firstOrNull {
+                        it.qualityLabel.equals("SD", true) ||
+                        it.qualityLabel.equals("480p", true) ||
+                        it.qualityLabel.equals("576p", true)
+                    }
+
+                    if (sdChannel != null) {
+                        Spacer(Modifier.width(10.dp))
+                        BarChip(
+                            Icons.Filled.HighQuality,
+                            "SD",
+                            currentId == sdChannel.id
+                        ) {
+                            tuneTo(sdChannel)
+                            panel = Panel.NONE
+                            interaction++
+                        }
+                    }
+
                     if (variants.size > 1) {
                         Spacer(Modifier.width(10.dp))
-                        BarChip(Icons.Filled.HighQuality, stringResource(R.string.player_quality), panel == Panel.QUALITY) {
-                            panel = if (panel == Panel.QUALITY) Panel.NONE else Panel.QUALITY; interaction++
+                        BarChip(
+                            Icons.Filled.HighQuality,
+                            "Quality (SD/HD)",
+                            panel == Panel.QUALITY
+                        ) {
+                            panel = if (panel == Panel.QUALITY)
+                                Panel.NONE else Panel.QUALITY
+                            interaction++
                         }
+                    }
+
                     }
                     Spacer(Modifier.width(10.dp))
                     BarChip(Icons.Filled.AspectRatio, stringResource(R.string.player_aspect), panel == Panel.ASPECT) {
