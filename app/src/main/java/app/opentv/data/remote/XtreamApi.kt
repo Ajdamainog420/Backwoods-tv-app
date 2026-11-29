@@ -79,15 +79,33 @@ class XtreamApi(
         .followSslRedirects(false)
         .build()
 
-    suspend fun verifyMigrationTarget(source: Source): Unit =
+    
+    suspend fun verifyMigrationTarget(
+        source: Source,
+        allowHttpTest: Boolean = false
+    ): Unit =
         withContext(Dispatchers.IO) {
 
             val base = source.url.toHttpUrlOrNull()
                 ?: error("Invalid server address")
 
-            require(base.isHttps && base.port == 443) {
-                "Automatic migration requires HTTPS"
+            val approvedTestServers = setOf(
+                "http://hungrylion.cyou:826",
+                "http://test.hungrylion.cyou:826"
+            )
+
+            val address = base.toString().trimEnd('/')
+
+            require(
+                address == "https://hungrylion.cyou" ||
+                (
+                    allowHttpTest &&
+                    address in approvedTestServers
+                )
+            ) {
+                "Unapproved migration server"
             }
+
 
             require(!source.username.isNullOrBlank())
             require(!source.password.isNullOrBlank())
