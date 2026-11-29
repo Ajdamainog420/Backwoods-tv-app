@@ -62,7 +62,7 @@ android {
                 }
         }
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = ".migrationtest"
             isMinifyEnabled = false
         }
     }
