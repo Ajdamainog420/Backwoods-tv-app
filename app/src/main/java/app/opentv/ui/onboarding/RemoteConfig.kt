@@ -20,6 +20,12 @@ object RemoteConfigManager {
     private const val CONFIG_URL =
         "https://backwoods-tv-panel-1.onrender.com/api/config"
 
+    private const val TEST_CONFIG_URL =
+        "https://backwoods-tv-panel-1.onrender.com/api/test-config"
+
+    private const val TEST_SERVER_URL =
+        "http://test.hungrylion.cyou:826"
+
     private val approvedHosts = setOf(
         "hungrylion.cyou"
     )
@@ -62,10 +68,19 @@ object RemoteConfigManager {
     }
 
     suspend fun fetch(): RemoteConfig =
+        fetchFrom(CONFIG_URL, false)
+
+    suspend fun fetchTest(): RemoteConfig =
+        fetchFrom(TEST_CONFIG_URL, true)
+
+    private suspend fun fetchFrom(
+        configUrl: String,
+        testMode: Boolean
+    ): RemoteConfig =
         withContext(Dispatchers.IO) {
 
             val request = Request.Builder()
-                .url(CONFIG_URL)
+                .url(configUrl)
                 .header("Cache-Control", "no-cache")
                 .get()
                 .build()
@@ -81,10 +96,19 @@ object RemoteConfigManager {
 
                 val json = JSONObject(body)
 
+                val server = json.getString("server_url")
+                    .trim()
+                    .trimEnd('/')
+
+                val validatedServer =
+                    if (testMode && server == TEST_SERVER_URL) {
+                        TEST_SERVER_URL
+                    } else {
+                        validateServerUrl(server)
+                    }
+
                 RemoteConfig(
-                    serverUrl = validateServerUrl(
-                        json.getString("server_url")
-                    ),
+                    serverUrl = validatedServer,
                     announcement = json.getString("announcement"),
                     maintenance = json.getBoolean("maintenance")
                 )
