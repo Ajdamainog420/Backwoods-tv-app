@@ -319,7 +319,7 @@ fun PlayerScreen(
         scope.launch {
             val channel = graph.catalogRepository.channel(id) ?: return@launch
             // The copy that has been measured to play best, when optimising has anything to say.
-            val pick = graph.diagnostics.preferredCopy(channel)
+            val pick = channel
             val list = graph.catalogRepository.variants(pick)
             variants = if (list.none { it.id == pick.id }) list + pick else list
             tuneTo(pick, debounce)
@@ -377,7 +377,7 @@ fun PlayerScreen(
     LaunchedEffect(channelId) {
         val id = channelId ?: return@LaunchedEffect
         val channel = graph.catalogRepository.channel(id) ?: return@LaunchedEffect
-        val pick = graph.diagnostics.preferredCopy(channel)
+        val pick = channel
         val list = graph.catalogRepository.variants(pick)
         variants = if (list.none { it.id == pick.id }) list + pick else list
         queueId = id
