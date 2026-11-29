@@ -24,6 +24,21 @@ class SourceRepository(
     suspend fun enabled(): List<Source> = dao.enabled()
 
     suspend fun byId(id: Long): Source? = dao.byId(id)
+    
+    suspend fun accountExpiration(
+        source: Source
+    ): Long? = withContext(Dispatchers.IO) {
+
+        require(source.kind == SourceKind.XTREAM)
+
+        val info = api.authenticate(
+            source.copy(
+                url = normaliseUrl(source.url, source.kind)
+            )
+        )
+
+        info.expiryMillis?.takeIf { it > 0L }
+    }
 
     suspend fun save(source: Source): Long = withContext(Dispatchers.IO) {
         val normalised = source.copy(url = normaliseUrl(source.url, source.kind))
