@@ -51,6 +51,18 @@ interface SourceDao {
 
     @Update
     suspend fun update(source: Source)
+    
+    @Query("""
+        UPDATE sources
+        SET url = :newUrl
+        WHERE id = :sourceId
+        AND url = :oldUrl
+    """)
+    suspend fun migrateSourceUrl(
+        sourceId: Long,
+        oldUrl: String,
+        newUrl: String
+    ): Int
 
     @Query("DELETE FROM sources WHERE id = :id")
     suspend fun delete(id: Long)
