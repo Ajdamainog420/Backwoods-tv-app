@@ -408,6 +408,39 @@ private fun OpenTvApp(
         return
     }
 
+    
+    var startupMigrationChecked by
+        androidx.compose.runtime.saveable.rememberSaveable {
+            mutableStateOf(false)
+        }
+
+    if (
+        app.opentv.ui.onboarding.TestServerMigration
+            .isTestBuild(migrationContext) &&
+        !startupMigrationChecked
+    ) {
+        LaunchedEffect(Unit) {
+            sourcesViewModel.checkTestServerMigration()
+            startupMigrationChecked = true
+        }
+
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.foundation.layout.Column(
+                horizontalAlignment =
+                    Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator()
+
+                Text("Connecting to Backwoods TV...")
+            }
+        }
+
+        return
+    }
+
 
     val start = if (sourcesUi.sources.isEmpty()) Routes.ADD_SOURCE else Routes.HOME
 
