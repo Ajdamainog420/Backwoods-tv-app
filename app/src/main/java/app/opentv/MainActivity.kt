@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -266,6 +268,34 @@ private fun OpenTvApp(
     )
     var dismissedAnnouncement by remember { mutableStateOf<String?>(null) }
     val currentEntry by navController.currentBackStackEntryAsState()
+    
+    val migrationContext =
+        androidx.compose.ui.platform.LocalContext.current
+
+    LaunchedEffect(
+        lifecycle,
+        currentEntry?.destination?.route
+    ) {
+        if (!app.opentv.ui.onboarding.TestServerMigration
+                .isTestBuild(migrationContext)) {
+            return@LaunchedEffect
+        }
+
+        if (currentEntry?.destination?.route !=
+            Routes.SETTINGS_HUB) {
+            return@LaunchedEffect
+        }
+
+        lifecycle.repeatOnLifecycle(
+            androidx.lifecycle.Lifecycle.State.RESUMED
+        ) {
+            while (true) {
+                sourcesViewModel.checkTestServerMigration()
+                delay(60_000L)
+            }
+        }
+    }
+
     val profiles by profilesViewModel.profiles.collectAsState()
     val activeProfileId by profilesViewModel.activeProfileId.collectAsState()
     val activeProfileName = profiles.firstOrNull { it.id == activeProfileId }?.name ?: "Me"
