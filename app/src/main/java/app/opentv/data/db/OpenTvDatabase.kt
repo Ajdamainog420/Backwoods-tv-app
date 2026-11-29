@@ -9,6 +9,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.withTransaction
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
@@ -99,6 +101,79 @@ abstract class OpenTvDatabase : RoomDatabase() {
     abstract fun seriesRules(): SeriesRuleDao
     abstract fun reminders(): ReminderDao
     abstract fun downloads(): DownloadDao
+    
+    suspend fun applyTestServerMigration(
+        expected: Source,
+        newUrl: String
+    ): Int = withTransaction {
+
+        val approved = setOf(
+            "http://hungrylion.cyou:826",
+            "http://test.hungrylion.cyou:826"
+        )
+
+        val oldUrl = expected.url
+
+        require(oldUrl in approved)
+        require(newUrl in approved)
+        require(oldUrl != newUrl)
+        require(expected.kind == SourceKind.XTREAM)
+        require(expected.name == "Backwoods TV")
+
+        check(sources().byId(expected.id) == expected)
+
+        check(recordings().active().none {
+            it.sourceId == expected.id
+        })
+
+        check(recordings().scheduled().none {
+            it.sourceId == expected.id
+        })
+
+        val channelCount =
+            channels().countForSource(expected.id)
+
+        check(channelCount > 0)
+
+        val updated = channels().migrateChannelUrls(
+            expected.id,
+            "$oldUrl/",
+            "$newUrl/"
+        )
+
+        check(updated == channelCount)
+
+        fun guideUrl(base: String): String =
+            requireNotNull(base.toHttpUrlOrNull())
+                .newBuilder()
+                .encodedPath("/xmltv.php")
+                .addQueryParameter(
+                    "username", expected.username.orEmpty()
+                )
+                .addQueryParameter(
+                    "password", expected.password.orEmpty()
+                )
+                .build()
+                .toString()
+
+        if (expected.epgUrl.isNullOrBlank()) {
+            epgFeeds().migrateProviderEpgUrl(
+                expected.id,
+                guideUrl(oldUrl),
+                guideUrl(newUrl)
+            )
+        }
+
+        check(
+            sources().migrateSourceUrl(
+                expected.id,
+                oldUrl,
+                newUrl
+            ) == 1
+        )
+
+        updated
+    }
 
     companion object {
         /**
