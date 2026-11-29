@@ -70,10 +70,15 @@ jobs:
             exit 1
           }
           cat "$RUNNER_TEMP/signature.txt"
-          ACTUAL=$(awk -F ': *' '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/signature.txt")
+          # Newer apksigner versions label signers by SDK range, not just number.
+          ACTUAL=$(awk '/^[[:space:]]*Signer (#[0-9]+|\([^)]*\)) certificate SHA-256 digest:/ {
+            sub(/^.* certificate SHA-256 digest:[[:space:]]*/, "")
+            gsub(/[[:space:]:]/, "")
+            print tolower($0)
+          }' "$RUNNER_TEMP/signature.txt" | sort -u)
           echo "Expected certificate SHA-256: $EXPECTED"
           echo "Actual certificate SHA-256: $ACTUAL"
-          if [ -z "$ACTUAL" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
+          if [[ ! "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || [ "$EXPECTED" != "$ACTUAL" ]; then
             echo '::error::APK signing certificate mismatch or missing digest'
             exit 1
           fi
