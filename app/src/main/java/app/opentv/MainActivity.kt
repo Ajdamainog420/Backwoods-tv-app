@@ -792,6 +792,22 @@ private fun OpenTvApp(
         }
 
         // Sits above the whole nav graph so a found update can prompt from any screen.
+        
+    app.opentv.ui.onboarding.SubscriptionPopup(
+        source = sourcesUi.sources.singleOrNull(),
+        canShow = (
+            currentEntry?.destination?.route == Routes.HOME ||
+            currentEntry?.destination?.route == Routes.PLAYER
+        ) &&
+        panelState.config?.maintenance != true &&
+        (
+            panelState.config?.announcement.isNullOrBlank() ||
+            dismissedAnnouncement == panelState.config?.announcement ||
+            currentEntry?.destination?.route == Routes.PLAYER
+        )
+    )
+
+
         UpdateGate()
 
         // "About to switch to a recording" banner — shows 30s before an auto-switch fires.
