@@ -56,33 +56,67 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           set -euo pipefail
-          SOURCE=$(find app/build/outputs/apk/release -name '*.apk' -print -quit)
-          test -n "$SOURCE"
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          test -n "$APKSIGNER"
-          echo 'Exporting public signing certificate'
-          keytool -exportcert -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD -file "$RUNNER_TEMP/certificate.der"
-          EXPECTED=$(sha256sum "$RUNNER_TEMP/certificate.der" | cut -d' ' -f1)
-          echo 'Verifying APK signature'
-          "$APKSIGNER" verify --verbose --print-certs "$SOURCE" > "$RUNNER_TEMP/signature.txt" 2>&1 || {
-            cat "$RUNNER_TEMP/signature.txt"
-            echo '::error::apksigner verification failed'
-            exit 1
-          }
-          cat "$RUNNER_TEMP/signature.txt"
-          # Newer apksigner versions label signers by SDK range, not just number.
-          ACTUAL=$(awk '/^[[:space:]]*Signer (#[0-9]+|\([^)]*\)) certificate SHA-256 digest:/ {
-            sub(/^.* certificate SHA-256 digest:[[:space:]]*/, "")
-            gsub(/[[:space:]:]/, "")
-            print tolower($0)
-          }' "$RUNNER_TEMP/signature.txt" | sort -u)
-          echo "Expected certificate SHA-256: $EXPECTED"
-          echo "Actual certificate SHA-256: $ACTUAL"
-          if [[ ! "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || [ "$EXPECTED" != "$ACTUAL" ]; then
-            echo '::error::APK signing certificate mismatch or missing digest'
+          mapfile -t APKS < <(find app/build/outputs/apk/release -type f -name '*.apk')
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo '::error::Expected exactly one release APK'
             exit 1
           fi
-          echo 'Permanent APK signature verified'
+          SOURCE="${APKS[0]}"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          test -n "$APKSIGNER"
+          JAR="$(dirname "$APKSIGNER")/lib/apksigner.jar"
+          test -f "$JAR"
+
+          keytool -exportcert -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD -file "$RUNNER_TEMP/certificate.der"
+
+          cat > "$RUNNER_TEMP/VerifyRelease.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          import java.security.MessageDigest;
+          import java.security.cert.X509Certificate;
+          import java.util.Arrays;
+          import java.util.HexFormat;
+
+          public class VerifyRelease {
+              static void check(X509Certificate cert, byte[] expected) throws Exception {
+                  if (!Arrays.equals(cert.getEncoded(), expected)) {
+                      throw new SecurityException("APK signing certificate differs from the permanent key");
+                  }
+              }
+
+              public static void main(String[] args) throws Exception {
+                  byte[] expected = Files.readAllBytes(Path.of(args[1]));
+                  ApkVerifier.Result result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  if (!result.isVerified()) {
+                      throw new SecurityException("APK signature verification failed: " + result.getErrors());
+                  }
+                  if (!result.isVerifiedUsingV2Scheme() && !result.isVerifiedUsingV3Scheme()) {
+                      throw new SecurityException("APK lacks a verified modern signature scheme");
+                  }
+                  if (result.isVerifiedUsingV31Scheme()) {
+                      throw new SecurityException("Unexpected signing key rotation");
+                  }
+                  if (result.getSignerCertificates().size() != 1) {
+                      throw new SecurityException("Expected exactly one APK signing certificate");
+                  }
+                  check(result.getSignerCertificates().get(0), expected);
+                  for (var signer : result.getV1SchemeSigners()) {
+                      check(signer.getCertificate(), expected);
+                  }
+                  for (var signer : result.getV2SchemeSigners()) {
+                      check(signer.getCertificate(), expected);
+                  }
+                  for (var signer : result.getV3SchemeSigners()) {
+                      check(signer.getCertificate(), expected);
+                  }
+                  System.out.println("Permanent APK signature verified: " +
+                      HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(expected)));
+              }
+          }
+          JAVA
+          java --class-path "$JAR" "$RUNNER_TEMP/VerifyRelease.java" "$SOURCE" "$RUNNER_TEMP/certificate.der"
           mkdir -p dist
           cp "$SOURCE" dist/opentv.apk
           cp "$SOURCE" "dist/opentv-${GITHUB_REF_NAME}.apk"
@@ -103,4 +137,4 @@ jobs:
 
       - name: Clean up signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/certificate.der" "$RUNNER_TEMP/signature.txt"
+        run: rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/certificate.der" "$RUNNER_TEMP/VerifyRelease.java"
