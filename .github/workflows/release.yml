@@ -1,4 +1,3 @@
-
 name: Release
 
 on:
@@ -13,7 +12,6 @@ jobs:
   release:
     name: Build and publish APK
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -41,8 +39,8 @@ jobs:
             echo "::error::Missing signing secrets"
             exit 1
           fi
+          umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          chmod 600 "$RUNNER_TEMP/upload.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 
       - name: Assemble release APK
@@ -52,54 +50,36 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease
 
-      
       - name: Verify APK signature
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           set -euo pipefail
-
           SOURCE=$(find app/build/outputs/apk/release -name '*.apk' -print -quit)
           test -n "$SOURCE"
-
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           test -n "$APKSIGNER"
-
-          echo "Exporting signing certificate"
-
-          keytool -exportcert \
-            -keystore "$KEYSTORE_PATH" \
-            -alias "$KEY_ALIAS" \
-            -storepass:env KEYSTORE_PASSWORD \
-            -file "$RUNNER_TEMP/certificate.der"
-
+          echo 'Exporting public signing certificate'
+          keytool -exportcert -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD -file "$RUNNER_TEMP/certificate.der"
           EXPECTED=$(sha256sum "$RUNNER_TEMP/certificate.der" | cut -d' ' -f1)
-
-          echo "Verifying APK"
-
-          "$APKSIGNER" verify --verbose --print-certs "$SOURCE" | tee "$RUNNER_TEMP/signature.txt"
-
-          ACTUAL=$(awk -F ': *' '/Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/signature.txt")
-
-          echo "Expected fingerprint: $EXPECTED"
-          echo "Actual fingerprint: $ACTUAL"
-
+          echo 'Verifying APK signature'
+          "$APKSIGNER" verify --verbose --print-certs "$SOURCE" > "$RUNNER_TEMP/signature.txt" 2>&1 || {
+            cat "$RUNNER_TEMP/signature.txt"
+            echo '::error::apksigner verification failed'
+            exit 1
+          }
+          cat "$RUNNER_TEMP/signature.txt"
+          ACTUAL=$(awk -F ': *' '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/signature.txt")
+          echo "Expected certificate SHA-256: $EXPECTED"
+          echo "Actual certificate SHA-256: $ACTUAL"
           if [ -z "$ACTUAL" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
-            echo "::error::APK certificate verification failed"
+            echo '::error::APK signing certificate mismatch or missing digest'
             exit 1
           fi
-
-          echo "Permanent APK signature verified successfully"
-"
-
-      - name: Name the artifact
-        run: |
-          set -euo pipefail
-          SOURCE=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
-          test -n "$SOURCE"
+          echo 'Permanent APK signature verified'
           mkdir -p dist
-          cp "$SOURCE" "dist/opentv.apk"
+          cp "$SOURCE" dist/opentv.apk
           cp "$SOURCE" "dist/opentv-${GITHUB_REF_NAME}.apk"
 
       - name: Upload signed APK
@@ -107,6 +87,7 @@ jobs:
         with:
           name: backwoods-release-apk
           path: dist/*.apk
+          if-no-files-found: error
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -117,4 +98,4 @@ jobs:
 
       - name: Clean up signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks"
+        run: rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/certificate.der" "$RUNNER_TEMP/signature.txt"
