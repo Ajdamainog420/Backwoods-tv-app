@@ -344,9 +344,14 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
         val now: Programme?,
         val next: Programme?,
         /** Every programme for this channel inside the guide window, start-ordered. */
-        val programmes: List<Programme>,
+                val programmes: List<Programme>,
+        val separateQuality: Boolean = false,
     ) {
-        val key: Any get() = if (primary.groupKey.isEmpty()) primary.id else primary.groupKey
+        val key: Any get() =
+            if (separateQuality || primary.groupKey.isEmpty())
+                primary.id
+            else
+                primary.groupKey
     }
 
     /**
@@ -460,6 +465,18 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
                     val firstBuild = !guideBuilt
                     if (firstBuild) StatusBus.set(sizeMessage(visible.size), 0f)
                     buildRows(visible, byEpgChannel, now, reportProgress = firstBuild)
+    .flatMap { row ->
+        if (row.variants.size > 1) {
+            row.variants.map { variant ->
+                row.copy(
+                    primary = variant,
+                    separateQuality = true
+                )
+            }
+        } else {
+            listOf(row)
+        }
+    }
                 }
             }
             // Grouping thousands of channels against a 12-hour, all-feeds programme window is heavy
