@@ -271,6 +271,66 @@ private fun OpenTvApp(
     
     val migrationContext =
         androidx.compose.ui.platform.LocalContext.current
+    
+    val migrationUsername =
+        sourcesUi.sources.singleOrNull()?.username.orEmpty()
+
+    var migrationPromptDismissed by remember(
+        currentEntry?.destination?.route,
+        migrationUsername
+    ) {
+        mutableStateOf(false)
+    }
+
+    if (
+        app.opentv.ui.onboarding.TestServerMigration
+            .isTestBuild(migrationContext) &&
+        currentEntry?.destination?.route == Routes.SETTINGS_HUB &&
+        migrationUsername.isNotBlank() &&
+        !migrationPromptDismissed &&
+        !app.opentv.ui.onboarding.TestServerMigration
+            .isTestAccount(migrationContext, migrationUsername)
+    ) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {
+                migrationPromptDismissed = true
+            },
+            title = {
+                Text("Backwoods TV Migration Test")
+            },
+            text = {
+                Text(
+                    "Only authorize a temporary test account. " +
+                    "This enables automatic HTTP server switching " +
+                    "on this test device."
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        app.opentv.ui.onboarding.TestServerMigration
+                            .authorizeTestAccount(
+                                migrationContext,
+                                migrationUsername
+                            )
+                        migrationPromptDismissed = true
+                    }
+                ) {
+                    Text("AUTHORIZE TEST ACCOUNT")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        migrationPromptDismissed = true
+                    }
+                ) {
+                    Text("CANCEL")
+                }
+            }
+        )
+    }
+
 
     LaunchedEffect(
         lifecycle,
