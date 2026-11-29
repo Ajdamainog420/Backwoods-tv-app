@@ -1,0 +1,81 @@
+
+package app.opentv.ui.onboarding
+
+import app.opentv.data.db.OpenTvDatabase
+import app.opentv.data.model.SourceKind
+import app.opentv.data.remote.XtreamApi
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+object TestServerMigration {
+
+    private val mutex = Mutex()
+
+    private val approvedServers = setOf(
+        "http://hungrylion.cyou:826",
+        "http://test.hungrylion.cyou:826"
+    )
+
+    private val api = XtreamApi(
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    )
+
+    suspend fun migrate(
+        database: OpenTvDatabase,
+        sourceId: Long,
+        targetUrl: String,
+        testUsername: String
+    ): Int = mutex.withLock {
+
+        require(targetUrl in approvedServers)
+        require(testUsername.isNotBlank())
+
+        val current = database.sources().byId(sourceId)
+            ?: error("Saved account not found")
+
+        require(current.kind == SourceKind.XTREAM)
+        require(current.name == "Backwoods TV")
+        require(current.url in approvedServers)
+        require(current.username == testUsername)
+
+        if (current.url == targetUrl) {
+            return@withLock 0
+        }
+
+        val candidate = current.copy(url = targetUrl)
+
+        api.verifyMigrationTarget(
+            candidate,
+            allowHttpTest = true
+        )
+
+        val existingChannels =
+            database.channels().forSource(sourceId)
+
+        val availableIds = api.liveStreams(candidate)
+            .map { it.streamId }
+            .toSet()
+
+        check(existingChannels.isNotEmpty())
+        check(availableIds.isNotEmpty())
+
+        check(existingChannels.all {
+            it.streamId in availableIds
+        }) {
+            "New server channel list does not match"
+        }
+
+        database.applyTestServerMigration(
+            current,
+            targetUrl
+        )
+    }
+}
