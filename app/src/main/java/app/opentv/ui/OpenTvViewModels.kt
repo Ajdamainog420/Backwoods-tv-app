@@ -710,13 +710,20 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleFavourite(row: Row) {
-        viewModelScope.launch {
-            // Favouriting the row favourites the logical channel: every variant follows,
-            // so the choice survives switching quality.
-            val target = !row.primary.favourite
-            row.variants.forEach { graph.catalogRepository.setChannelFavourite(it.id, target) }
+    viewModelScope.launch {
+        val target = !row.primary.favourite
+
+        if (row.separateQuality) {
+            graph.catalogRepository.setChannelFavourite(
+                row.primary.id, target
+            )
+        } else {
+            row.variants.forEach {
+                graph.catalogRepository.setChannelFavourite(it.id, target)
+            }
         }
     }
+}
 
     fun hide(row: Row) {
         viewModelScope.launch {
