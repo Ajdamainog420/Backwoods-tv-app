@@ -25,6 +25,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backspace
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -91,6 +94,17 @@ fun SearchScreen(
         viewModel.setSearchQuery(query)
         vodViewModel.setVodSearchQuery(query)
     }
+    var nowMillis by remember {
+    mutableStateOf(System.currentTimeMillis())
+}
+
+LaunchedEffect(Unit) {
+    while (true) {
+        nowMillis = System.currentTimeMillis()
+        viewModel.tick()
+        kotlinx.coroutines.delay(30_000L)
+    }
+}
     BackHandler { onBack() }
 
     val results: @Composable () -> Unit = {
@@ -102,7 +116,12 @@ fun SearchScreen(
                 if (channelResults.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.common_channels)) }
                     items(channelResults, key = { "c${it.key}" }) { row ->
-                        SearchResultRow(row = row, onClick = { onPlayChannel(row.primary) })
+                        SearchResultRow(
+    row = row,
+    nowMillis = nowMillis,
+    onFavourite = { viewModel.toggleFavourite(row) },
+    onClick = { onPlayChannel(row.primary) }
+)
                     }
                 }
                 if (movieResults.isNotEmpty()) {
@@ -242,41 +261,132 @@ private fun VodResultRow(name: String, posterUrl: String?, subtitle: String?, on
 }
 
 @Composable
-private fun SearchResultRow(row: ChannelsViewModel.Row, onClick: () -> Unit) {
+private fun SearchResultRow(
+    row: ChannelsViewModel.Row,
+    nowMillis: Long,
+    onFavourite: () -> Unit,
+    onClick: () -> Unit
+) {
     var focused by remember { mutableStateOf(false) }
+    var starFocused by remember { mutableStateOf(false) }
+
     Row(
-        Modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-            .then(
-                if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
-                else Modifier,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(MaterialTheme.colorScheme.surface),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(
-            model = row.primary.logoUrl,
-            contentDescription = null,
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                row.primary.shownName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { focused = it.isFocused }
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (focused)
+                        MaterialTheme.colorScheme.primaryContainer
+                    else
+                        MaterialTheme.colorScheme.surface
+                )
+                .clickable(onClick = onClick)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                model = row.primary.logoUrl,
+                contentDescription = null,
+                modifier = Modifier.size(40.dp)
+                    .clip(RoundedCornerShape(6.dp))
             )
-            Text(
-                row.now?.let { "${searchTime(it.startUtcMillis)}  ${it.title}" } ?: stringResource(R.string.guide_no_info),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(Modifier.weight(1f)) {
+                Text(
+                    row.primary.shownName + "  " +
+                        row.primary.qualityLabel.ifBlank { "HD" },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    row.now?.let {
+                        "${searchTime(it.startUtcMillis)}  ${it.title}"
+                    } ?: stringResource(R.string.guide_no_info),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                row.now?.let { programme ->
+                    val duration = (
+                        programme.endUtcMillis -
+                            programme.startUtcMillis
+                        ).coerceAtLeast(1L)
+
+                    val progress = (
+                        (nowMillis - programme.startUtcMillis)
+                            .toFloat() / duration
+                        ).coerceIn(0f, 1f)
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant
+                            )
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(progress)
+                                .height(4.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.primary
+                                )
+                        )
+                    }
+                }
+
+                row.next?.let {
+                    Text(
+                        "Next ${searchTime(it.startUtcMillis)}  ${it.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        IconButton(
+            onClick = onFavourite,
+            modifier = Modifier
+                .onFocusChanged { starFocused = it.isFocused }
+                .then(
+                    if (starFocused)
+                        Modifier.border(
+                            2.dp,
+                            MaterialTheme.colorScheme.primary,
+                            RoundedCornerShape(8.dp)
+                        )
+                    else Modifier
+                )
+        ) {
+            Icon(
+                imageVector = if (row.primary.favourite)
+                    Icons.Filled.Star
+                else Icons.Filled.StarBorder,
+                contentDescription = if (row.primary.favourite)
+                    "Remove from favorites"
+                else "Add to favorites",
+                tint = if (row.primary.favourite)
+                    MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
