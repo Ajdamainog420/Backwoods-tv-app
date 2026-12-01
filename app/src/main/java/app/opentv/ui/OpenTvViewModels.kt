@@ -605,7 +605,25 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
     // This path is channel-only — no programme window — debounced, and capped by the DAO's LIMIT.
     private val searchInput = MutableStateFlow("")
 
-    fun setSearchQuery(text: String) { searchInput.value = text }
+        fun setSearchQuery(text: String) {
+        tick()
+        searchInput.value = text
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val searchProgrammeIndex =
+        nowTick
+            .map { it - it % HALF_HOUR_MILLIS }
+            .distinctUntilChanged()
+            .flatMapLatest { start ->
+                graph.epgRepository
+                    .observeWindow(start, start + GUIDE_LOOKAHEAD_MILLIS)
+                    .map { programmes ->
+                        programmes.groupBy { it.epgChannelId }
+                    }
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     val searchResults: StateFlow<List<Row>> =
@@ -615,11 +633,31 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
             .distinctUntilChanged()
             .flatMapLatest { q ->
                 if (q.length < 2) flowOf(emptyList())
-                else graph.catalogRepository.searchChannels(q)
-                    // No EPG here — group channels into rows with no now/next. Finding and
-                    // playing the channel is the job; guide detail would cost the slow query.
-                    .map { channels -> buildRows(channels, emptyMap(), System.currentTimeMillis()) }
+                else combine(
+                    graph.catalogRepository.searchChannels(q),
+                    searchProgrammeIndex,
+                    nowTick,
+                    hiddenCategoryIds
+                ) { channels, byEpgChannel, now, hidden ->
+                    buildRows(
+                        channels.filter { it.categoryId !in hidden },
+                        byEpgChannel,
+                        now
+                    ).flatMap { row ->
+                        row.variants.sortedBy {
+                            if (it.qualityLabel.equals("SD", true) ||
+                                it.qualityLabel.equals("480p", true) ||
+                                it.qualityLabel.equals("576p", true)) 1 else 0
+                        }.map { variant ->
+                            row.copy(
+                                primary = variant,
+                                separateQuality = true
+                            )
+                        }
+                    }
+                }
             }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun tick() { nowTick.value = System.currentTimeMillis() }
