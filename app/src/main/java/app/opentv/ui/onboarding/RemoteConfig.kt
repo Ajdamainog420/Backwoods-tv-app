@@ -15,10 +15,11 @@ data class RemoteConfig(
     val maintenance: Boolean
 )
 
-object RemoteConfigManager {
+private const val CONFIG_URL =
+    "https://backwoods-tv-panel.ajnchelle2016.workers.dev/api/config"
 
-    private const val CONFIG_URL =
-        "https://backwoods-tv-panel-1.onrender.com/api/config"
+private const val TEST_CONFIG_URL =
+    "https://backwoods-tv-panel.ajnchelle2016.workers.dev/api/test-config"
 
     private const val TEST_CONFIG_URL =
         "https://backwoods-tv-panel-1.onrender.com/api/test-config"
